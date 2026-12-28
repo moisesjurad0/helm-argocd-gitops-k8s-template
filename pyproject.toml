@@ -2,13 +2,13 @@
 
 [tool.pytest.ini_options]
 testpaths = ["app/tests", "tests"]
-pythonpath = ["app", "scripts"]
+pythonpath = ["app", "scripts", "tests"]
 addopts = "-ra"
 
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-src = ["app", "scripts"]
+src = ["app", "scripts", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]

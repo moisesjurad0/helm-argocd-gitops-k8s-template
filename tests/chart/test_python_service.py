@@ -1,7 +1,8 @@
 """What the python-service chart must render. Written before the templates."""
 
 import pytest
-from conftest import HelmError, helm_template, load_yaml, of_kind, only
+
+from rendering import HelmError, helm_template, load_yaml, of_kind, only
 
 CHART = "charts/python-service"
 
@@ -280,13 +281,17 @@ def test_a_misspelled_value_is_rejected():
 
 
 def test_zero_replicas_is_rejected():
-    with pytest.raises(HelmError):
+    with pytest.raises(HelmError) as error:
         render("--set", "replicaCount=0")
+
+    assert "replicaCount" in str(error.value)
 
 
 def test_a_malformed_digest_is_rejected():
-    with pytest.raises(HelmError):
+    with pytest.raises(HelmError) as error:
         render("--set", "image.digest=latest")
+
+    assert "digest" in str(error.value)
 
 
 # --- environments and examples -------------------------------------------------------------

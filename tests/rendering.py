@@ -3,7 +3,6 @@
 import subprocess
 from pathlib import Path
 
-import pytest
 import yaml
 
 import tools
@@ -47,8 +46,3 @@ def only(docs: list[dict], kind: str) -> dict:
 
 def load_yaml(relative: str):
     return yaml.safe_load((REPO_ROOT / relative).read_text(encoding="utf-8"))
-
-
-@pytest.fixture(scope="session")
-def repo_root() -> Path:
-    return REPO_ROOT
