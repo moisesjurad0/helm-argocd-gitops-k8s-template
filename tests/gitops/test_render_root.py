@@ -1,9 +1,9 @@
 """Pointing the root Application at the commit under test (used by the CI job)."""
 
 import pytest
-import render_root
 import yaml
 
+import render_root
 from rendering import load_yaml
 
 REPO_URL = "https://git.example/fork/project.git"

@@ -1,0 +1,39 @@
+{{- $repoURL := required "repoURL is required (the root Application passes it)" .Values.repoURL }}
+{{- $revision := required "targetRevision is required (the root Application passes it)" .Values.targetRevision }}
+{{- range .Values.environments }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ $.Values.app.name }}-{{ .name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    environment: {{ .name }}
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: {{ $.Values.project }}
+  source:
+    repoURL: {{ $repoURL }}
+    targetRevision: {{ $revision | quote }}
+    path: {{ $.Values.app.chartPath }}
+    helm:
+      releaseName: {{ $.Values.app.name }}
+      valueFiles:
+        # A leading "/" is resolved from the repository root.
+        - /environments/{{ .name }}/values.yaml
+  destination:
+    server: {{ $.Values.destinationServer }}
+    namespace: {{ .namespace }}
+  syncPolicy:
+    automated:
+      # prune: what leaves Git leaves the cluster. selfHeal: manual changes are reverted.
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    managedNamespaceMetadata:
+      labels:
+        # The cluster itself rejects any pod that is not hardened.
+        pod-security.kubernetes.io/enforce: restricted
+{{- end }}

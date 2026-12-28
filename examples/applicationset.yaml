@@ -1,0 +1,46 @@
+# The same two Applications as gitops/root, written as an ApplicationSet.
+# Not used by this repository's CI: it is here to compare both approaches
+# (see docs/adr/0002-app-of-apps-rendered-by-helm.md). It reuses the AppProject
+# created by gitops/root, so apply that first or change `project`.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: sample-api
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - list:
+        elements:
+          - environment: dev
+            namespace: sample-api-dev
+          - environment: prod
+            namespace: sample-api-prod
+  template:
+    metadata:
+      name: "sample-api-{{ .environment }}"
+      labels:
+        environment: "{{ .environment }}"
+    spec:
+      project: sample-api
+      source:
+        repoURL: https://github.com/moisesjurad0/helm-argocd-gitops-k8s-template.git
+        targetRevision: main
+        path: charts/python-service
+        helm:
+          releaseName: sample-api
+          valueFiles:
+            - "/environments/{{ .environment }}/values.yaml"
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "{{ .namespace }}"
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+        managedNamespaceMetadata:
+          labels:
+            pod-security.kubernetes.io/enforce: restricted

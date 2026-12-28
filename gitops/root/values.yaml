@@ -1,0 +1,23 @@
+# Set by gitops/root-application.yaml from Argo CD's build environment. Left empty on
+# purpose: rendering fails loudly instead of deploying from an unknown repository.
+repoURL: ""
+targetRevision: ""
+
+# Argo CD project that confines the applications below.
+project: sample-api
+
+# The cluster Argo CD runs in.
+destinationServer: https://kubernetes.default.svc
+
+app:
+  # Applications are named <name>-<environment>; the Helm release is <name>.
+  name: sample-api
+  chartPath: charts/python-service
+
+# One Application per entry. Each one deploys the chart with
+# environments/<name>/values.yaml into its own namespace.
+environments:
+  - name: dev
+    namespace: sample-api-dev
+  - name: prod
+    namespace: sample-api-prod

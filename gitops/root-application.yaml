@@ -1,0 +1,37 @@
+# The only manifest applied by hand:
+#
+#   kubectl apply -f gitops/root-application.yaml
+#
+# It renders the chart in gitops/root, which creates one AppProject and one Application
+# per environment. From then on, changes reach the cluster through Git only.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: sample-api-root
+  namespace: argocd
+  finalizers:
+    # Deleting this Application also deletes what it created.
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  # App of apps is an admin tool: whoever can push to this path can create Applications.
+  project: default
+  source:
+    # A fork changes this one line (and the branch below, if it is not main).
+    repoURL: https://github.com/moisesjurad0/helm-argocd-gitops-k8s-template.git
+    targetRevision: main
+    path: gitops/root
+    helm:
+      parameters:
+        # Argo CD fills these from this Application's own source, so the children
+        # always follow the same repository and revision as the root.
+        - name: repoURL
+          value: $ARGOCD_APP_SOURCE_REPO_URL
+        - name: targetRevision
+          value: $ARGOCD_APP_SOURCE_TARGET_REVISION
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

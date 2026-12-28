@@ -1,0 +1,22 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: {{ .Values.project }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    # Before the Applications that reference it.
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  description: Confines {{ .Values.app.name }} to this repository and its own namespaces.
+  sourceRepos:
+    - {{ required "repoURL is required (the root Application passes it)" .Values.repoURL }}
+  destinations:
+    {{- range .Values.environments }}
+    - server: {{ $.Values.destinationServer }}
+      namespace: {{ .namespace }}
+    {{- end }}
+  # Nothing cluster-scoped, except the namespaces created by CreateNamespace=true
+  # (that sync option goes through this permission check too).
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
