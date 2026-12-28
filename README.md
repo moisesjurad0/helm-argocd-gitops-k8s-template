@@ -12,7 +12,7 @@ health probes, per-environment configuration and pull-based delivery.
 > kind cluster and waits for Argo CD **has not run yet**: it only runs on GitHub Actions and this
 > repository has not been pushed. Treat it as written and statically checked, not as proven.
 
-This is a personal practice project. It is the continuation of a 2023 repository,
+This is the continuation of a 2023 repository,
 [k8s-argoCD-app-of-apps-definition](https://github.com/moisesjurad0/k8s-argoCD-app-of-apps-definition);
 see [Origin and credits](#origin-and-credits).
 
