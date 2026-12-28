@@ -3,10 +3,12 @@
 import hashlib
 import io
 import re
+import ssl
 import tarfile
 import zipfile
 
 import pytest
+import truststore
 
 import tools
 
@@ -164,3 +166,17 @@ def test_find_tool_says_how_to_install_when_missing(tmp_path, monkeypatch):
         tools.find_tool("demo", tmp_path)
 
     assert "scripts/tools.py install" in str(error.value)
+
+
+# --- downloads always verify certificates --------------------------------------------------
+
+
+def test_downloads_verify_the_server_certificate_and_host_name():
+    context = tools.ssl_context()
+
+    assert context.verify_mode == ssl.CERT_REQUIRED
+    assert context.check_hostname is True
+
+
+def test_downloads_use_the_operating_system_trust_store_when_truststore_is_installed():
+    assert isinstance(tools.ssl_context(), truststore.SSLContext)

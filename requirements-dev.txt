@@ -4,3 +4,5 @@ httpx2==2.18.2
 pytest==9.2.0
 PyYAML==6.0.5
 ruff==0.17.8
+# Lets scripts/tools.py verify downloads with the operating system's trust store.
+truststore==0.10.5
