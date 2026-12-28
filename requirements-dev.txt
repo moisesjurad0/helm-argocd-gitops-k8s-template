@@ -1,6 +1,6 @@
 # Everything the checks need: the sample API, its tests, and the chart and manifest tests.
 -r app/requirements.txt
-httpx==0.29.0
+httpx2==2.18.2
 pytest==9.2.0
 PyYAML==6.0.5
 ruff==0.17.8
