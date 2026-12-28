@@ -4,7 +4,6 @@ import re
 import sys
 
 import validate
-
 from rendering import KUBE_VERSION, REPO_ROOT
 
 PYTHON = sys.executable

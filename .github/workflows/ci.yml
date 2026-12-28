@@ -1,0 +1,203 @@
+name: CI
+
+# Two jobs:
+#   checks    - everything that needs no cluster (also runnable on a laptop).
+#   e2e-kind  - a throwaway Kubernetes cluster where Argo CD deploys this commit from Git.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Lint, tests and manifest validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: |
+            requirements-dev.txt
+            app/requirements.txt
+
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Install pinned helm, kubeconform and actionlint (SHA-256 verified)
+        run: |
+          python scripts/tools.py install --dir "$RUNNER_TEMP/tools"
+          echo "TOOLS_DIR=$RUNNER_TEMP/tools" >> "$GITHUB_ENV"
+
+      - name: Lint Python
+        run: |
+          ruff check .
+          ruff format --check .
+
+      - name: Tests (sample API, chart rendering, GitOps and workflow policy)
+        run: python -m pytest
+
+      - name: Validate manifests (helm lint, kubeconform, actionlint)
+        run: python scripts/validate.py
+
+  e2e-kind:
+    name: Deploy with Argo CD on kind
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      # Must equal image.repository:image.tag in environments/*/values.yaml (a test checks it).
+      IMAGE: sample-api:0.1.0
+      KIND_CLUSTER: gitops
+      ARGOCD_VERSION: v3.6.7
+      # Argo CD pulls from Git, so it is pointed at the repository and commit under test.
+      REPO_URL: ${{ github.event.pull_request.head.repo.clone_url || format('{0}/{1}.git', github.server_url, github.repository) }}
+      REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: |
+            requirements-dev.txt
+            app/requirements.txt
+
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Build the sample image
+        # No provenance attestation: a plain single-platform image loads cleanly into kind.
+        run: docker build --provenance=false --tag "$IMAGE" app
+
+      - name: Create the kind cluster
+        uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          version: v0.33.0
+          node_image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+          kubectl_version: v1.37.1
+          cluster_name: gitops
+
+      - name: Load the image into the cluster (no registry involved)
+        run: kind load docker-image "$IMAGE" --name "$KIND_CLUSTER"
+
+      - name: Install Argo CD
+        run: |
+          kubectl create namespace argocd
+          kubectl apply --namespace argocd --server-side --force-conflicts \
+            --filename "https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/install.yaml"
+          kubectl --namespace argocd rollout status statefulset/argocd-application-controller --timeout=300s
+          kubectl --namespace argocd rollout status deployment/argocd-repo-server --timeout=300s
+          kubectl --namespace argocd rollout status deployment/argocd-redis --timeout=300s
+
+      - name: Let Argo CD read this repository while it is private
+        if: github.event.repository.private
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          kubectl --namespace argocd create secret generic repo-under-test \
+            --from-literal=type=git \
+            --from-literal=url="$REPO_URL" \
+            --from-literal=username=x-access-token \
+            --from-literal=password="$GITHUB_TOKEN"
+          kubectl --namespace argocd label secret repo-under-test argocd.argoproj.io/secret-type=repository
+
+      - name: Apply the root Application, pointed at this commit
+        run: python scripts/render_root.py --repo-url "$REPO_URL" --revision "$REVISION" | kubectl apply --filename -
+
+      - name: Wait until every environment is Synced and Healthy
+        # The root Application being Healthy proves nothing about its children,
+        # so each child Application is read on its own.
+        run: |
+          wait_for_application() {
+            local app="$1" sync="" health=""
+            local deadline=$((SECONDS + 600))
+            while (( SECONDS < deadline )); do
+              sync="$(kubectl --namespace argocd get application "$app" --output jsonpath='{.status.sync.status}' 2>/dev/null || true)"
+              health="$(kubectl --namespace argocd get application "$app" --output jsonpath='{.status.health.status}' 2>/dev/null || true)"
+              echo "$app: sync=${sync:-none} health=${health:-none}"
+              if [[ "$sync" == "Synced" && "$health" == "Healthy" ]]; then
+                return 0
+              fi
+              sleep 10
+            done
+            echo "::error::$app did not become Synced and Healthy in time"
+            return 1
+          }
+          for environment in dev prod; do
+            wait_for_application "sample-api-$environment"
+          done
+
+      - name: Check that Argo CD deployed this commit, and call each environment
+        run: |
+          smoke() {
+            local environment="$1" port="$2" deployed="" body="" forward=""
+            deployed="$(kubectl --namespace argocd get application "sample-api-$environment" --output jsonpath='{.status.sync.revision}')"
+            echo "$environment: deployed revision $deployed"
+            [[ "$deployed" == "$REVISION" ]]
+
+            kubectl --namespace "sample-api-$environment" port-forward service/sample-api "$port:80" \
+              > "$RUNNER_TEMP/port-forward-$environment.log" 2>&1 &
+            forward=$!
+            for _ in $(seq 1 30); do
+              if curl --fail --silent "http://127.0.0.1:$port/readyz" > /dev/null; then
+                break
+              fi
+              sleep 2
+            done
+            curl --fail --silent --show-error "http://127.0.0.1:$port/readyz"
+            body="$(curl --fail --silent --show-error "http://127.0.0.1:$port/")"
+            kill "$forward"
+            echo "$environment: $body"
+            echo "$body" | python -c 'import json, sys; body = json.load(sys.stdin); assert body["environment"] == sys.argv[1], body' "$environment"
+          }
+          smoke dev 8081
+          smoke prod 8082
+
+      - name: Prove self-heal (delete a Service by hand, Argo CD restores it from Git)
+        run: |
+          kubectl --namespace sample-api-dev delete service sample-api
+          for _ in $(seq 1 36); do
+            if kubectl --namespace sample-api-dev get service sample-api > /dev/null 2>&1; then
+              echo "Service restored by Argo CD"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Argo CD did not restore the deleted Service"
+          exit 1
+
+      - name: Summary
+        run: |
+          {
+            echo "### Argo CD applications"
+            echo '```'
+            kubectl --namespace argocd get applications
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Diagnostics
+        if: failure()
+        run: |
+          kubectl get pods --all-namespaces || true
+          kubectl --namespace argocd get applications --output yaml || true
+          kubectl get events --all-namespaces --sort-by=.lastTimestamp | tail -n 60 || true
+          kubectl --namespace argocd logs statefulset/argocd-application-controller --tail=100 || true
+          kubectl --namespace argocd logs deployment/argocd-repo-server --tail=100 || true

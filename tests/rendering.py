@@ -6,9 +6,11 @@ from pathlib import Path
 import yaml
 
 import tools
+import validate
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-KUBE_VERSION = "1.37.0"
+# One source of truth: the version the validator and the CI cluster use.
+KUBE_VERSION = validate.KUBE_VERSION
 
 
 class HelmError(AssertionError):
