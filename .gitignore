@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+
+# Pinned CLI tools downloaded by scripts/tools.py
+.tools/
+
+# Local scratch
+*.log
+.kubeconform-cache/
