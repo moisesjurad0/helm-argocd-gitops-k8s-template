@@ -1,0 +1,34 @@
+{{- /*
+One workload, two shapes: a Deployment (rolling update) by default, or an
+Argo Rollouts Rollout (canary) when rollout.enabled is true.
+*/ -}}
+{{- $rollout := .Values.rollout.enabled -}}
+apiVersion: {{ ternary "argoproj.io/v1alpha1" "apps/v1" $rollout }}
+kind: {{ ternary "Rollout" "Deployment" $rollout }}
+metadata:
+  name: {{ include "python-service.fullname" . }}
+  labels:
+    {{- include "python-service.labels" . | nindent 4 }}
+spec:
+  {{- /* Omitted when the HPA is on: two owners of `replicas` would fight on every sync. */}}
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      {{- include "python-service.selectorLabels" . | nindent 6 }}
+  strategy:
+    {{- if $rollout }}
+    canary:
+      steps:
+        {{- toYaml .Values.rollout.steps | nindent 8 }}
+    {{- else }}
+    type: RollingUpdate
+    rollingUpdate:
+      # Start a new pod before stopping an old one: capacity never drops.
+      maxSurge: 1
+      maxUnavailable: 0
+    {{- end }}
+  template:
+    {{- include "python-service.podTemplate" . | nindent 4 }}

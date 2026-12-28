@@ -1,0 +1,10 @@
+apiVersion: v2
+name: python-service
+description: >-
+  One chart for any Python HTTP service: probes, resources, a hardened pod,
+  and opt-in autoscaling, disruption budget and canary rollout.
+type: application
+# Chart version: bump when the templates change.
+version: 0.1.0
+# Default image tag when an environment does not set one.
+appVersion: "0.1.0"

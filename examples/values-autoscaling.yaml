@@ -1,0 +1,16 @@
+# Example: let a HorizontalPodAutoscaler own the replica count.
+# The cluster needs a metrics source (metrics-server). Without one the HPA reports
+# FailedGetResourceMetric and Argo CD marks the application Degraded after two minutes.
+image:
+  repository: sample-api
+  tag: "0.1.0"
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1

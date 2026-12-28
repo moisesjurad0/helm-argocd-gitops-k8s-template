@@ -1,0 +1,18 @@
+# Example: release with a canary instead of a rolling update.
+# The cluster needs Argo Rollouts (controller and CRDs). Without a traffic router the
+# weight is approximated with replica counts: 5 replicas at weight 20 = 1 new pod, 4 old.
+image:
+  repository: sample-api
+  tag: "0.1.0"
+
+replicaCount: 5
+
+rollout:
+  enabled: true
+  steps:
+    - setWeight: 20
+    # No duration: waits for `kubectl argo rollouts promote`.
+    - pause: {}
+    - setWeight: 50
+    - pause:
+        duration: 30s

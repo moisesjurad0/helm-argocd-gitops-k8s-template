@@ -1,0 +1,6 @@
+{{ include "python-service.fullname" . }} is deployed in namespace {{ .Release.Namespace }} with image {{ include "python-service.image" . }}.
+
+Reach it from your machine:
+
+  kubectl --namespace {{ .Release.Namespace }} port-forward service/{{ include "python-service.fullname" . }} 8080:{{ .Values.service.port }}
+  curl http://127.0.0.1:8080/healthz

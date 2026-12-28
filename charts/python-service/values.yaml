@@ -1,0 +1,110 @@
+# Defaults for one Python HTTP service. An environment overrides only what differs
+# (see environments/dev/values.yaml). Every key is checked by values.schema.json,
+# so a misspelled key fails `helm lint` and `helm template` instead of being ignored.
+
+# Name of every resource. Defaults to the Helm release name.
+fullnameOverride: ""
+
+image:
+  repository: sample-api
+  # Defaults to the chart's appVersion.
+  tag: ""
+  # Optional "sha256:..." digest. When set it wins over the tag.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# Ignored when autoscaling.enabled is true: the HPA owns the replica count then.
+replicaCount: 1
+
+# Port the application listens on inside the container.
+containerPort: 8000
+
+# Plain, non-secret settings, rendered as container environment variables.
+# APP_VERSION is always set to the image tag.
+env: {}
+#  APP_ENVIRONMENT: dev
+
+# Name of an existing Secret whose keys become environment variables.
+# The Secret is created outside Git; this chart never renders one.
+envFromSecret: ""
+
+service:
+  type: ClusterIP
+  port: 80
+
+probes:
+  # Liveness: the process answers. Failing it restarts the container.
+  liveness:
+    path: /healthz
+    periodSeconds: 10
+    failureThreshold: 3
+  # Readiness: the app can take traffic. Failing it only removes the pod from the Service.
+  readiness:
+    path: /readyz
+    periodSeconds: 5
+    failureThreshold: 3
+  # Startup: gives a slow start up to failureThreshold x periodSeconds before liveness applies.
+  startup:
+    path: /healthz
+    periodSeconds: 2
+    failureThreshold: 30
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    # Memory is limited (a leak must not take the node); CPU is not (a limit only throttles).
+    memory: 128Mi
+
+serviceAccount:
+  create: true
+  # Defaults to the full name when create is true, to "default" otherwise.
+  name: ""
+
+# These defaults satisfy the Kubernetes "restricted" Pod Security Standard.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+# Needs a metrics source in the cluster (metrics-server). Without one the HPA cannot
+# compute anything and Argo CD reports the application as Degraded.
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+
+# Canary with Argo Rollouts: renders a Rollout instead of a Deployment.
+# Needs the Argo Rollouts controller and CRDs in the cluster.
+rollout:
+  enabled: false
+  steps:
+    - setWeight: 20
+    - pause: {}
+    - setWeight: 50
+    - pause:
+        duration: 30s
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

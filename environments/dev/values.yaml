@@ -1,0 +1,9 @@
+# dev: only what differs from charts/python-service/values.yaml.
+image:
+  repository: sample-api
+  tag: "0.1.0"
+
+replicaCount: 1
+
+env:
+  APP_ENVIRONMENT: dev
