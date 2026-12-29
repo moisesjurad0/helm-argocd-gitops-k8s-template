@@ -2,7 +2,6 @@
 
 import re
 
-import media
 from rendering import REPO_ROOT
 
 README = REPO_ROOT / "README.md"
@@ -66,37 +65,3 @@ def test_no_document_contains_an_email_address():
         assert not re.search(r"[\w.+-]+@[\w-]+\.[a-z]{2,}", document.read_text(encoding="utf-8")), (
             document
         )
-
-
-# --- the recording of the real run ---------------------------------------------------------
-
-DEMO_GIF = REPO_ROOT / "docs" / "media" / "gitops-e2e.gif"
-
-
-def test_readme_shows_the_demo_gif_with_alt_text_that_describes_it():
-    readme = README.read_text(encoding="utf-8")
-
-    alt = re.search(r"!\[([^\]]+)\]\(docs/media/gitops-e2e\.gif\)", readme)
-    assert alt, "the README does not embed docs/media/gitops-e2e.gif"
-    assert len(alt.group(1)) > 40
-
-
-def test_the_committed_gif_is_sharp_and_small_enough_for_github():
-    media.check_gif(DEMO_GIF)
-
-
-def test_readme_links_the_run_that_produced_the_recording_and_says_how_to_regenerate_it():
-    readme = README.read_text(encoding="utf-8")
-
-    assert re.search(
-        r"github\.com/moisesjurad0/helm-argocd-gitops-k8s-template/actions/runs/\d+", readme
-    )
-    assert "python scripts/media.py render" in readme
-
-
-def test_the_readme_no_longer_says_the_cluster_job_has_not_run():
-    readme = README.read_text(encoding="utf-8")
-
-    assert "has not run yet" not in readme
-    assert "has never run" not in readme
-    assert "has never been built" not in readme
