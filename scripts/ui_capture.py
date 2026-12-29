@@ -20,7 +20,7 @@ from pathlib import Path
 
 from playwright.sync_api import Error, sync_playwright
 
-VIEWPORT = {"width": 1440, "height": 900}
+VIEWPORT = {"width": 1600, "height": 900}
 INTERVAL_SECONDS = 0.4
 # Let the list show both environments Healthy before switching to the resource tree.
 SETTLE_SECONDS = 4
@@ -34,7 +34,7 @@ HIDE_EMAILS = """
     if (!document.body) return;
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const hidden = node.nodeValue.replace(email, "<email hidden>");
+      const hidden = node.nodeValue.replace(email, "email hidden");
       if (hidden !== node.nodeValue) node.nodeValue = hidden;
     }
   };
@@ -66,7 +66,10 @@ def capture(url: str, out: Path, signals: Path, stop_file: Path) -> int:
                     and healthy_since
                     and time.monotonic() - healthy_since > SETTLE_SECONDS
                 ):
+                    (out / "apps-healthy.png").write_bytes(page.screenshot())
                     page.goto(f"{url}/applications/argocd/sample-api-prod?view=tree")
+                    # Fold the side menu so the whole tree, pods included, fits the screen.
+                    page.mouse.click(190, 40)
                     on_detail = True
                 elif page.url in ("", "about:blank"):
                     page.goto(f"{url}/applications")

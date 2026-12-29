@@ -20,7 +20,7 @@ python scripts/ui_capture.py --url https://127.0.0.1:8443 --out "$OUT_DIR/ui" \
 capture=$!
 
 status=0
-export PACE=2 SIGNALS="$OUT_DIR/signals" TERM=xterm-256color
+export PACE=3 SIGNALS="$OUT_DIR/signals" TERM=xterm-256color
 asciinema rec --headless --window-size 104x31 --output-format asciicast-v2 --overwrite --return \
   --command "bash scripts/e2e.sh" "$OUT_DIR/e2e.cast" || status=$?
 

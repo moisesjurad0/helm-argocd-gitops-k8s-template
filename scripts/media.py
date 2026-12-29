@@ -29,7 +29,7 @@ import tools
 GIF_MIN_WIDTH = 1200
 GIF_MAX_BYTES = 10 * 1000 * 1000
 # One canvas for every segment of the video, so the pieces join without re-encoding.
-CANVAS_WIDTH = 1440
+CANVAS_WIDTH = 1600
 CANVAS_HEIGHT = 900
 VIDEO_FPS = 10
 
@@ -79,6 +79,15 @@ def ui_frames(directory: Path, last_frame_seconds: float) -> list[tuple[str, flo
     millis = [int(name.removeprefix("ui-").removesuffix(".png")) for name in names]
     seconds = [(after - before) / 1000 for before, after in zip(millis, millis[1:], strict=False)]
     return list(zip(names, [*seconds, last_frame_seconds], strict=True))
+
+
+def stills(ui_dir: Path, last_frame: str) -> dict[str, Path]:
+    """Full-size stills for the README: the healthy list (if the run got there) and the end."""
+    kept = {}
+    if (ui_dir / "apps-healthy.png").exists():
+        kept["argocd-apps.png"] = ui_dir / "apps-healthy.png"
+    kept["argocd-prod-tree.png"] = ui_dir / last_frame
+    return kept
 
 
 def ffconcat(frames: list[tuple[str, float]]) -> str:
@@ -151,7 +160,8 @@ def render(cast: Path, ui_dir: Path, out: Path) -> None:
 
     with tempfile.TemporaryDirectory() as scratch:
         work = Path(scratch)
-        shutil.copy(ui_dir / frames[-1][0], out / "argocd-ui.png")
+        for name, source in stills(ui_dir, frames[-1][0]).items():
+            shutil.copy(source, out / name)
         listing = work / "ui.txt"
         # The list names frames relative to itself, so they are copied next to it.
         listing.write_text(ffconcat(frames), encoding="utf-8")
