@@ -22,6 +22,27 @@ from playwright.sync_api import Error, sync_playwright
 
 VIEWPORT = {"width": 1440, "height": 900}
 INTERVAL_SECONDS = 0.4
+# Let the list show both environments Healthy before switching to the resource tree.
+SETTLE_SECONDS = 4
+
+# Argo CD prints the commit author next to the revision. A recording is for sharing, so any email
+# address that reaches the page is replaced before it is painted.
+HIDE_EMAILS = """
+(() => {
+  const email = /[\\w.+-]+@[\\w-]+\\.[\\w.-]+/g;
+  const scrub = () => {
+    if (!document.body) return;
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const hidden = node.nodeValue.replace(email, "<email hidden>");
+      if (hidden !== node.nodeValue) node.nodeValue = hidden;
+    }
+  };
+  new MutationObserver(scrub).observe(document, {
+    childList: true, subtree: true, characterData: true,
+  });
+})();
+"""
 
 
 def capture(url: str, out: Path, signals: Path, stop_file: Path) -> int:
@@ -30,12 +51,21 @@ def capture(url: str, out: Path, signals: Path, stop_file: Path) -> int:
     saved = 0
     last_digest = ""
     on_detail = False
+    healthy_since = None
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        page = browser.new_context(viewport=VIEWPORT, ignore_https_errors=True).new_page()
+        context = browser.new_context(viewport=VIEWPORT, ignore_https_errors=True)
+        context.add_init_script(HIDE_EMAILS)
+        page = context.new_page()
         while not stop_file.exists():
             try:
-                if not on_detail and (signals / "healthy").exists():
+                if healthy_since is None and (signals / "healthy").exists():
+                    healthy_since = time.monotonic()
+                if (
+                    not on_detail
+                    and healthy_since
+                    and time.monotonic() - healthy_since > SETTLE_SECONDS
+                ):
                     page.goto(f"{url}/applications/argocd/sample-api-prod?view=tree")
                     on_detail = True
                 elif page.url in ("", "about:blank"):

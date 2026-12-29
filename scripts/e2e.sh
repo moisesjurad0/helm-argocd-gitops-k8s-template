@@ -174,8 +174,9 @@ wait_for "the Git server answering" curl --fail --silent "http://127.0.0.1:8099/
 host="$(docker network inspect kind --format '{{range .IPAM.Config}}{{println .Gateway}}{{end}}' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)"
 local_url="http://$host:8099/gitops.git"
 local_revision="$(clone rev-parse HEAD)"
-shown "python scripts/render_root.py --repo-url $local_url --revision ${local_revision:0:7} | kubectl apply -f -"
-python scripts/render_root.py --repo-url "$local_url" --revision "$local_revision" | kubectl apply --filename -
+note "Same manifest, new address: Argo CD now follows the branch main of that server."
+shown "python scripts/render_root.py --repo-url $local_url --revision main | kubectl apply -f -"
+python scripts/render_root.py --repo-url "$local_url" --revision main | kubectl apply --filename -
 wait_until_ready "$local_revision" sample-api-dev sample-api-prod
 
 shown "sed -i 's/replicaCount: 2/replicaCount: 3/' environments/prod/values.yaml && git commit && git push"
