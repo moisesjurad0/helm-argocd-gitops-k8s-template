@@ -114,3 +114,33 @@ None.
   exist. Assert on what the error names.
 - Chaining a commit after a step that can fail records the wrong state. Commit only after the
   check's result is read.
+
+## Addendum 2026-12-29 - the cluster job ran
+
+Gate G1 was decided by the owner: a **private** GitHub repository, with the cluster test on
+GitHub Actions and the run recorded. Everything above this addendum is the record of the
+unpublished build and is left as it was; where it says "not run", this is what changed.
+
+| Item | Result |
+|---|---|
+| Phase 5.3, `e2e-kind` | **ran** and passed: [run 52462535134](https://github.com/moisesjurad0/helm-argocd-gitops-k8s-template/actions/runs/52462535134), commit `5503b01` |
+| Image builds | built in the job |
+| Both applications Synced and Healthy | yes, each read on its own, on the commit under test |
+| Self-heal | yes: a deleted Service and a scaled Deployment were put back |
+| A change in Git reaches the cluster | yes, through a local Git server (see the README for the limits) |
+| Recording | terminal (asciinema) and Argo CD UI (screenshots), rendered to a GIF and a video |
+
+Defects only a real cluster could show, each fixed with the failing run as its red:
+
+1. The story pointed Argo CD at a commit SHA on the local Git server, so it never saw the next
+   commit. It follows the branch now.
+2. A plain file server ("dumb" HTTP) cannot be a Git remote for Argo CD: `failed to list refs:
+   unexpected EOF`. `scripts/git_http_server.py` serves smart HTTP through `git http-backend`.
+3. `apt-get install ffmpeg` stalled a run for ten minutes. ffmpeg comes from the pinned
+   `imageio-ffmpeg` wheel and the browser is the runner's Chrome; the install step has a timeout.
+4. Argo CD's UI prints the commit author's email; the UI recording replaces any email before it
+   is painted.
+5. A run failed once on `ImagePullBackOff` for Redis and passed when re-run. No code change.
+
+Leftovers: the public-repository path of the workflow, the canary and the HPA in a cluster, and
+publishing the image are still open (see the README).

@@ -16,5 +16,5 @@
 
 **Consequences.** Layers 1 and 2 run anywhere in seconds, with the same script locally and in CI.
 The validator treats a render that fails or prints nothing as a failure, so an empty input can
-never pass. Layer 3 is the only proof that the cluster accepts the manifests; until it has run,
-that is stated as unverified.
+never pass. Layer 3 is the only proof that the cluster accepts the manifests. It has run: see the
+[recorded run](https://github.com/moisesjurad0/helm-argocd-gitops-k8s-template/actions/runs/52462535134) and the README, which also says what it still does not cover.

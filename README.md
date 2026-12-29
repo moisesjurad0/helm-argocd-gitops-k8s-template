@@ -7,14 +7,48 @@ then deploys the whole thing on a throwaway cluster.
 Copy it, change a handful of values, and a Python HTTP service gets a hardened Deployment,
 health probes, per-environment configuration and pull-based delivery.
 
-> **Status.** Every check that needs no cluster passes on the author's machine (see
-> [What is verified and what is not](#what-is-verified-and-what-is-not)). The job that creates a
-> kind cluster and waits for Argo CD **has not run yet**: it only runs on GitHub Actions and this
-> repository has not been pushed. Treat it as written and statically checked, not as proven.
+> **Status.** Verified on GitHub Actions, not only on the author's machine. [This run](https://github.com/moisesjurad0/helm-argocd-gitops-k8s-template/actions/runs/52462535134)
+> built the image, created a kind cluster, installed Argo CD and deployed commit `5503b01` from
+> this repository: `dev` and `prod` reached Synced and Healthy, each answered as its own
+> environment, Argo CD undid two manual changes, and a commit pushed to a Git server reached the
+> cluster with nothing applied by hand. [What is verified and what is not](#what-is-verified-and-what-is-not)
+> says exactly what that covers and what it does not.
 
 This is the continuation of a 2023 repository,
 [k8s-argoCD-app-of-apps-definition](https://github.com/moisesjurad0/k8s-argoCD-app-of-apps-definition);
 see [Origin and credits](#origin-and-credits).
+
+## Demo
+
+![Terminal recording of the CI run, one stage per screen: the root Application is applied, Argo CD syncs dev and prod until both are Healthy, each environment answers with its own name, a deleted Service and a scaled-up Deployment are put back by Argo CD, and a replica count committed to Git reaches the cluster.](docs/media/gitops-e2e.gif)
+
+*Not staged: the CI job recorded its own terminal ([run 52462535134](https://github.com/moisesjurad0/helm-argocd-gitops-k8s-template/actions/runs/52462535134), commit `5503b01`).
+The same run photographed the Argo CD web UI, read anonymously in the throwaway cluster so that
+no password exists to show:*
+
+![Argo CD web UI listing sample-api-dev, sample-api-prod and sample-api-root, all Healthy and Synced.](docs/media/argocd-apps.png)
+
+The whole recording, terminal and UI, is a [video](docs/media/gitops-e2e.mp4) (1920x1080, H.264,
+1.61 MB). The GIF is 1276x864 px and 0.49 MB; open the file itself to read it at 100 %.
+In the video, a red notice can flash in the Argo CD UI while the cluster is repointed at the local
+Git server of stage 5 (Argo CD asks one address for a commit that only the other has); it clears
+by itself and the run does not fail on it.
+
+### Regenerate the recording
+
+Every push to `main` records the run again and uploads it as the workflow artifact
+`e2e-recording`: `e2e.cast` (the terminal), `ui/` (screenshots of the Argo CD UI) and `media/`
+(what is rendered from them). To render it again from a downloaded artifact:
+
+```bash
+python -m pip install -r requirements-media.txt        # ffmpeg comes with it
+python scripts/tools.py install --lock media.lock.json # agg, SHA-256 verified
+python scripts/media.py render --cast e2e.cast --ui-frames ui --out docs/media
+```
+
+`render` refuses a GIF narrower than 1200 px or of 10 MB or more. To record on your own cluster
+instead, run the story itself: `REPO_URL=<git url> REVISION=<commit> bash scripts/e2e.sh`
+(it needs `kubectl`, `docker`, `git` and a cluster with Argo CD installed).
 
 ## Architecture
 
@@ -71,9 +105,10 @@ How a change reaches the cluster:
 | `environments/` | `dev/values.yaml` and `prod/values.yaml`: only what differs between environments. |
 | `gitops/` | `root-application.yaml` (the one manifest applied by hand) and `root/`, a chart that renders the AppProject and one Application per environment. |
 | `examples/` | Values for autoscaling and canary, and the ApplicationSet equivalent of `gitops/root`. |
-| `scripts/` | `tools.py` (pinned tools, SHA-256 verified), `validate.py` (all manifest checks), `render_root.py` (used by CI). |
-| `tests/` | Render tests for the chart, policy tests for the Argo CD manifests, the workflow and the documents. |
-| `.github/workflows/ci.yml` | `checks` (no cluster) and `e2e-kind` (kind + Argo CD). |
+| `scripts/` | `tools.py` (pinned tools, SHA-256 verified), `validate.py` (all manifest checks), `render_root.py` (used by CI). `e2e.sh` is the cluster proof as a story; `record_e2e.sh`, `ui_capture.py`, `media.py` and `git_http_server.py` record it and render the demo. |
+| `tests/` | Render tests for the chart, policy tests for the Argo CD manifests, the workflow and the documents, and tests of the recording pipeline. |
+| `docs/media/` | The GIF, the video and the Argo CD UI still of the demo, all produced by CI. |
+| `.github/workflows/ci.yml` | `checks` (no cluster) and `e2e-kind` (kind + Argo CD, recorded). |
 | `docs/adr/` | Nine short decision records. |
 | `plans/` | The design, runbook and execution log of the build itself. |
 
@@ -93,7 +128,8 @@ python scripts/validate.py                     # helm lint, kubeconform, actionl
 
 ### Deploy to a cluster
 
-These steps are what the CI job automates. They have not been run by hand by the author.
+These steps are what `scripts/e2e.sh` does in CI, which is where they were verified (see the
+[Demo](#demo)). The author has not typed them by hand on a laptop.
 
 ```bash
 # 1. A cluster with Argo CD (pin the version you install).
@@ -134,8 +170,8 @@ In this order, about fifteen minutes:
 6. [`tests/chart/test_python_service.py`](tests/chart/test_python_service.py): the chart's
    contract in plain assertions. [`tests/gitops/test_gitops.py`](tests/gitops/test_gitops.py)
    does the same for Argo CD.
-7. [`.github/workflows/ci.yml`](.github/workflows/ci.yml): the `e2e-kind` job is the proof that
-   it works end to end.
+7. [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and [`scripts/e2e.sh`](scripts/e2e.sh):
+   the `e2e-kind` job and the story it runs are the proof that it works end to end.
 8. [`app/sample_api/main.py`](app/sample_api/main.py): why liveness and readiness are two
    endpoints.
 9. [`docs/adr/`](docs/adr/): why each choice was made.
@@ -177,32 +213,55 @@ Without a traffic router the weight is approximated with replica counts. See
 
 ## What is verified and what is not
 
-Verified on 2026-12-28 on a Windows machine, with the pinned tools and Python 3.14:
+### On GitHub Actions: run [52462535134](https://github.com/moisesjurad0/helm-argocd-gitops-k8s-template/actions/runs/52462535134), commit `5503b01`
+
+`scripts/e2e.sh` ran on a kind cluster (Kubernetes 1.37) with Argo CD v3.6.7. Every line is
+something the script asserts; the recording above is the same run.
+
+| What | How it is checked | Result |
+|---|---|---|
+| `app/Dockerfile` builds, and kind runs the image | `docker build`, `kind load`, pods Running | passed |
+| Argo CD installs from the pinned release | rollout of its controller, repo server and Redis | passed |
+| Argo CD can read this repository while it is private | a read-only credential made from the job's own token and given to the cluster only | passed |
+| `dev` and `prod` are Synced and Healthy on the commit under test | each Application read on its own, with its revision | passed |
+| The Pod Security `restricted` namespaces accept the pods | the pods reach Running | passed |
+| Each environment answers as itself | `GET /readyz`, then `GET /` must say `dev` or `prod` | passed |
+| Self-heal | a Service deleted by hand comes back; `prod` scaled to 5 returns to 2 | passed |
+| A change in Git reaches the cluster | a replica count committed to a Git server, Argo CD asked to look, `prod` ends with 3 ready replicas | passed |
+| The recording is sharp and small | the render refuses a GIF under 1200 px or of 10 MB or more | 1276x864, 0.49 MB |
+
+### On the author's machine (Windows, pinned tools, Python 3.14)
 
 | Check | Command | Result |
 |---|---|---|
 | Sample API behaviour | `pytest app/tests` | 9 passed |
 | Chart renders what its tests specify | `pytest tests/chart` | 36 passed |
 | Argo CD manifests follow the policy | `pytest tests/gitops` | 25 passed |
-| Workflow policy and shell syntax (`bash -n`) | `pytest tests/ci` | 14 passed |
-| Tool installer, validator, documents | `pytest tests/tooling tests/docs` | 32 passed |
+| Workflow and story policy, shell syntax (`bash -n`) | `pytest tests/ci` | 29 passed |
+| Tool installer, validator, Git server, recording pipeline, documents | `pytest tests/tooling tests/media tests/docs` | 60 passed |
 | Charts lint clean | `helm lint --strict` (6 runs) | 0 failed |
 | Rendered manifests are valid for Kubernetes 1.37 and the Argo CD and Argo Rollouts CRDs | `kubeconform -strict` (8 runs, 23 resources) | 0 invalid, 0 errors |
-| Workflow file | `actionlint` | no findings |
+| Workflow file and shell scripts | `actionlint`, `shellcheck scripts/*.sh` | no findings |
 | Python style | `ruff check`, `ruff format --check` | clean |
 
 Each test was seen failing before its code or manifest existed. Selected checks were also
 mutated to confirm they can fail (a weakened security context, an unpinned action, an invalid
-Kubernetes field, a broken workflow).
+Kubernetes field, a broken workflow). Running the story on a real cluster found three defects
+that no local check could: the first version followed a Git commit instead of a branch, a plain
+file server cannot be used as a Git remote for Argo CD, and distribution packages stalled a run.
 
-**Not verified** (needs a container runtime or a cluster, which the author's machine cannot run):
+**Not verified:**
 
-- `app/Dockerfile` has never been built.
-- The `e2e-kind` job has never run: Argo CD installing, both Applications reaching Synced and
-  Healthy, the Pod Security admission, the request to each environment, the self-heal step, and
-  the step that gives Argo CD a read credential when the repository is private.
+- The workflow's path for a **public** repository. The credential step runs only while the
+  repository is private; once it is public Argo CD reads it anonymously, which is the ordinary
+  case but has not been run here.
+- The change in Git is committed to a **local Git server** in the job, not to GitHub, and Argo
+  CD is told to look at once (the trigger a webhook would pull) instead of waiting for its poll.
+  The moment Argo CD is pointed at that server, the cluster no longer follows GitHub.
 - The canary (`Rollout`) and the HPA have only been rendered and schema-validated.
-- No cloud cluster has been used.
+- No cloud cluster has been used, and no image is published to a registry (kind loads it).
+- Argo CD's first image pulls are not always quick: one run stalled on a Redis image pull and
+  passed when the failed job was re-run.
 
 ## Pinned versions
 
@@ -214,7 +273,9 @@ Kubernetes field, a broken workflow).
 | kubeconform | v0.8.0 |
 | actionlint | v1.7.12 |
 | Python base image | 3.14-slim (by digest) |
-| `actions/checkout`, `actions/setup-python`, `helm/kind-action` | v7.0.1, v7.1.0, v1.15.2 (by commit SHA) |
+| `actions/checkout`, `actions/setup-python`, `helm/kind-action`, `actions/upload-artifact` | v7.0.1, v7.1.0, v1.15.2, v7.0.2 (by commit SHA) |
+| asciinema / agg (recording) | v3.2.1 / v1.9.0 (SHA-256 in `media.lock.json`) |
+| Playwright / imageio-ffmpeg (recording) | 1.66.1 / 0.8.2 (`requirements-media.txt`) |
 
 ## Decisions
 
