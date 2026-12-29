@@ -136,12 +136,10 @@ jobs:
 
       - name: Install the recording tools (pinned, SHA-256 verified)
         timeout-minutes: 10
-        # The browser is the Chrome that comes with the runner image, so none is downloaded.
+        # The browser is the Chrome of the runner image and ffmpeg is a pinned wheel: nothing from apt.
         run: |
           python scripts/tools.py install --lock media.lock.json --dir "$RUNNER_TEMP/tools"
           python -m pip install -r requirements-media.txt
-          # ffmpeg comes from the distribution, signed by it; its version is the runner image's.
-          sudo apt-get install --yes --no-install-recommends ffmpeg
 
       - name: Deploy with Argo CD, check it, and record the run
         # scripts/e2e.sh is the proof; scripts/record_e2e.sh films it. A failed story fails the step.

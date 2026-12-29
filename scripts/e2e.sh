@@ -34,7 +34,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
-heading() { printf '\n\033[1;36m== %s\033[0m\n' "$*"; }
+heading() {
+  # Recording: each stage starts on a clean screen, so a still frame shows one stage.
+  if [[ "$PACE" != "0" ]]; then
+    printf '\033[H\033[2J'
+  fi
+  printf '\n\033[1;36m== %s\033[0m\n' "$*"
+}
 note() { printf '\033[2m%s\033[0m\n' "$*"; }
 shown() { printf '\033[1;32m$\033[0m %s\n' "$*"; }
 hold() { sleep "$PACE"; }
@@ -174,7 +180,7 @@ host="$(docker network inspect kind --format '{{range .IPAM.Config}}{{println .G
 local_url="http://$host:8099/gitops.git"
 local_revision="$(clone rev-parse HEAD)"
 note "Same manifest, new address: Argo CD now follows the branch main of that server."
-shown "python scripts/render_root.py --repo-url $local_url --revision main | kubectl apply -f -"
+shown "python scripts/render_root.py --repo-url <git server> --revision main | kubectl apply -f -"
 python scripts/render_root.py --repo-url "$local_url" --revision main | kubectl apply --filename -
 wait_until_ready "$local_revision" sample-api-dev sample-api-prod
 
@@ -195,6 +201,10 @@ kubectl --namespace sample-api-prod get deployment sample-api
 hold
 
 heading "Done: deployed from Git, Healthy in dev and prod, drift undone, a Git change applied"
+applications_table
+echo
+shown "kubectl get deployments --all-namespaces --selector app.kubernetes.io/name=sample-api"
+kubectl get deployments --all-namespaces --selector app.kubernetes.io/name=sample-api
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
   {
     echo "### Argo CD applications"

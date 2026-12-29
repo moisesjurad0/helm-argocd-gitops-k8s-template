@@ -1,2 +1,4 @@
-# Only the CI job that records the demo installs this.
+# Only the CI job that records the demo (and whoever regenerates it) installs this.
 playwright==1.66.1
+# A static ffmpeg, so no operating-system package is needed.
+imageio-ffmpeg==0.8.2

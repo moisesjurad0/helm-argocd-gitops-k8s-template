@@ -21,7 +21,7 @@ capture=$!
 
 status=0
 export PACE=2 SIGNALS="$OUT_DIR/signals" TERM=xterm-256color
-asciinema rec --headless --window-size 104x30 --output-format asciicast-v2 --overwrite --return \
+asciinema rec --headless --window-size 104x31 --output-format asciicast-v2 --overwrite --return \
   --command "bash scripts/e2e.sh" "$OUT_DIR/e2e.cast" || status=$?
 
 touch "$OUT_DIR/stop"

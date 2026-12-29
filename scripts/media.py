@@ -9,8 +9,8 @@ This script renders them, and refuses a GIF that is too small to read or too big
 
     python scripts/media.py render --cast e2e.cast --ui-frames ui/ --out docs/media
 
-It needs ``agg`` and ``ffmpeg`` (``python scripts/tools.py install --lock media.lock.json``
-installs the first; ffmpeg comes from the operating system).
+It needs ``agg`` (``python scripts/tools.py install --lock media.lock.json`` installs it) and
+``ffmpeg`` (on the PATH, or from the pinned ``imageio-ffmpeg`` wheel in requirements-media.txt).
 """
 
 from __future__ import annotations
@@ -118,6 +118,22 @@ def segment_command(ffmpeg: str, source: list[str], output: str) -> list[str]:
     ]
 
 
+def _wheel_ffmpeg() -> str | None:
+    """The static ffmpeg inside the pinned ``imageio-ffmpeg`` wheel, if it is installed."""
+    try:
+        import imageio_ffmpeg
+    except ImportError:
+        return None
+    return imageio_ffmpeg.get_ffmpeg_exe()
+
+
+def find_ffmpeg() -> str:
+    found = shutil.which("ffmpeg") or _wheel_ffmpeg()
+    if found is None:
+        raise BadMedia("ffmpeg not found: put it on the PATH, or pip install imageio-ffmpeg")
+    return found
+
+
 def run(command: list[str]) -> None:
     print("+", " ".join(command), flush=True)
     subprocess.run(command, check=True)
@@ -125,9 +141,7 @@ def run(command: list[str]) -> None:
 
 def render(cast: Path, ui_dir: Path, out: Path) -> None:
     agg = tools.find_tool("agg")
-    ffmpeg = shutil.which("ffmpeg")
-    if ffmpeg is None:
-        raise BadMedia("ffmpeg not found")
+    ffmpeg = find_ffmpeg()
     frames = ui_frames(ui_dir, last_frame_seconds=4.0)
 
     out.mkdir(parents=True, exist_ok=True)
