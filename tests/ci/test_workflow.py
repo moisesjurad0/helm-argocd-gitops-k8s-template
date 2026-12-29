@@ -16,6 +16,7 @@ import yaml
 from rendering import KUBE_VERSION, REPO_ROOT, load_yaml
 
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci.yml"
+SCRIPTS = REPO_ROOT / "scripts"
 
 
 def workflow() -> dict:
@@ -32,6 +33,16 @@ def steps(job: str) -> list[dict]:
 
 def all_steps() -> list[dict]:
     return [step for job in workflow()["jobs"] for step in steps(job)]
+
+
+def script(name: str) -> str:
+    return (SCRIPTS / name).read_text(encoding="utf-8")
+
+
+def e2e_commands() -> str:
+    """Everything the cluster job runs: its steps and the scripts those steps call."""
+    runs = "\n".join(step.get("run", "") for step in steps("e2e-kind"))
+    return "\n".join([runs, script("e2e.sh"), script("record_e2e.sh")])
 
 
 def step_using(job: str, action: str) -> dict:
@@ -135,14 +146,14 @@ def test_argo_cd_is_installed_from_a_pinned_release_never_from_stable():
 
 
 def test_argo_cd_deploys_the_commit_under_test():
-    commands = "\n".join(step.get("run", "") for step in steps("e2e-kind"))
-
-    assert 'python scripts/render_root.py --repo-url "$REPO_URL" --revision "$REVISION"' in commands
+    assert 'python scripts/render_root.py --repo-url "$REPO_URL" --revision "$REVISION"' in script(
+        "e2e.sh"
+    )
 
 
 def test_every_environment_is_waited_for_and_smoke_tested():
     root_values = load_yaml("gitops/root/values.yaml")
-    commands = "\n".join(step.get("run", "") for step in steps("e2e-kind"))
+    commands = e2e_commands()
 
     for environment in root_values["environments"]:
         assert environment["name"] in commands
@@ -156,6 +167,98 @@ def test_a_failed_run_explains_itself():
     assert diagnostics, "no diagnostics step"
 
 
+# --- what the cluster job proves -----------------------------------------------------------
+
+
+def test_the_story_checks_the_deployed_commit_and_calls_the_api_of_each_environment():
+    story = script("e2e.sh")
+
+    assert "sync.revision" in story
+    assert 'environment"] == sys.argv[1]' in story
+    assert "/readyz" in story
+
+
+def test_the_story_proves_self_heal_with_a_deleted_service_and_a_scaled_deployment():
+    story = script("e2e.sh")
+
+    assert "delete service sample-api" in story
+    assert "scale deployment/sample-api" in story
+
+
+def test_the_story_proves_a_change_in_git_reaches_the_cluster_without_touching_the_cluster():
+    story = script("e2e.sh")
+
+    # A Git repository the cluster can reach, a commit on it, and nothing applied by hand after.
+    assert "update-server-info" in story
+    assert "http.server" in story
+    assert "replicaCount" in story
+    assert "git commit" in story or "commit --quiet" in story
+
+
+def test_the_story_never_mentions_a_token():
+    for name in ("e2e.sh", "record_e2e.sh"):
+        assert "TOKEN" not in script(name).upper(), name
+
+
+# --- the recording -------------------------------------------------------------------------
+
+
+def test_the_terminal_is_recorded_with_the_pinned_asciinema_in_a_headless_session():
+    commands = e2e_commands()
+    recorder = script("record_e2e.sh")
+
+    assert "python scripts/tools.py install --lock media.lock.json" in commands
+    assert "asciinema rec" in recorder
+    assert "--headless" in recorder
+    assert "bash scripts/e2e.sh" in recorder
+    # The recorded command's exit code must fail the job, or a broken run would look green.
+    assert "--return" in recorder
+
+
+def test_the_argo_cd_ui_is_captured_while_the_story_runs_and_stopped_afterwards():
+    recorder = script("record_e2e.sh")
+
+    assert "scripts/ui_capture.py" in recorder
+    assert recorder.index("ui_capture.py") < recorder.index("asciinema rec")
+    assert "stop" in recorder
+
+
+def test_the_ui_is_read_anonymously_only_in_the_throwaway_cluster_so_no_password_is_shown():
+    cluster_commands = "\n".join(step.get("run", "") for step in steps("e2e-kind"))
+
+    assert "users.anonymous.enabled" in cluster_commands
+    assert "role:readonly" in cluster_commands
+    for path in ("charts", "gitops", "environments"):
+        for file in (REPO_ROOT / path).rglob("*"):
+            if file.is_file():
+                assert "anonymous" not in file.read_text(encoding="utf-8"), file
+
+
+def test_the_evidence_is_uploaded_even_when_the_run_fails():
+    uploads = [
+        step
+        for step in steps("e2e-kind")
+        if step.get("uses", "").startswith("actions/upload-artifact@")
+    ]
+
+    assert len(uploads) == 1
+    assert uploads[0]["if"] == "always()"
+    assert uploads[0]["with"]["if-no-files-found"] == "warn"
+
+
+def test_the_media_is_rendered_from_the_recording_of_this_same_run():
+    commands = e2e_commands()
+
+    assert "python scripts/media.py render" in commands
+    assert "--cast" in commands and "--ui-frames" in commands
+
+
+def test_the_shell_scripts_are_linted_by_the_checks_job():
+    commands = "\n".join(step.get("run", "") for step in steps("checks"))
+
+    assert "shellcheck scripts/*.sh" in commands
+
+
 # --- shell syntax --------------------------------------------------------------------------
 
 
@@ -165,6 +268,7 @@ def test_every_shell_step_parses():
         pytest.skip("no bash available (on Windows, WSL's bash is deliberately not used)")
 
     scripts = [(step.get("name", "?"), step["run"]) for step in all_steps() if "run" in step]
+    scripts += [(path.name, path.read_text(encoding="utf-8")) for path in SCRIPTS.glob("*.sh")]
     assert scripts
     for name, script in scripts:
         result = subprocess.run([shell, "-n"], input=script, capture_output=True, text=True)

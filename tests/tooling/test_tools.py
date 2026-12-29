@@ -180,3 +180,42 @@ def test_downloads_verify_the_server_certificate_and_host_name():
 
 def test_downloads_use_the_operating_system_trust_store_when_truststore_is_installed():
     assert isinstance(tools.ssl_context(), truststore.SSLContext)
+
+
+# --- raw binaries and the media lock -------------------------------------------------------
+
+
+def test_a_raw_binary_asset_is_verified_and_written_under_the_locked_name(tmp_path):
+    binary = b"\x7fELF-not-an-archive"
+    lock = _lock_for(binary, "https://example.invalid/demo-x86_64-unknown-linux-gnu", "linux-amd64")
+
+    installed = tools.install("demo", lock, tmp_path, "linux-amd64", fetch=lambda url: binary)
+
+    assert installed == tmp_path / "demo"
+    assert installed.read_bytes() == binary
+
+
+def test_a_tampered_raw_binary_is_refused_and_nothing_is_written(tmp_path):
+    lock = _lock_for(b"real", "https://example.invalid/demo-linux", "linux-amd64")
+
+    with pytest.raises(tools.ChecksumMismatch):
+        tools.install("demo", lock, tmp_path, "linux-amd64", fetch=lambda url: b"evil")
+
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_media_tools_are_locked_with_the_same_guarantees_as_the_others():
+    lock = tools.load_lock(tools.MEDIA_LOCK_FILE)
+
+    assert set(lock) == {"asciinema", "agg"}
+    for name, tool in lock.items():
+        assert re.fullmatch(r"v\d+\.\d+\.\d+", tool["version"]), name
+        assert "linux-amd64" in tool["assets"], name
+        for key, asset in tool["assets"].items():
+            assert asset["url"].startswith("https://"), (name, key)
+            assert tool["version"] in asset["url"], (name, key)
+            assert re.fullmatch(r"[0-9a-f]{64}", asset["sha256"]), (name, key)
+
+
+def test_the_default_lock_does_not_pull_in_the_media_tools():
+    assert "agg" not in tools.load_lock()
