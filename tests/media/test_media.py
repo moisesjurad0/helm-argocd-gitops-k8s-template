@@ -136,3 +136,26 @@ def test_no_ffmpeg_anywhere_is_an_explained_error(monkeypatch):
 
     with pytest.raises(media.BadMedia, match="imageio-ffmpeg"):
         media.find_ffmpeg()
+
+
+# --- the stills kept next to the video -----------------------------------------------------
+
+
+def test_stills_are_the_healthy_list_and_the_last_frame_of_the_resource_tree(tmp_path):
+    for name in ("ui-00000000.png", "ui-00001000.png", "apps-healthy.png"):
+        (tmp_path / name).write_bytes(b"png")
+
+    stills = media.stills(tmp_path, last_frame="ui-00001000.png")
+
+    assert stills == {
+        "argocd-apps.png": tmp_path / "apps-healthy.png",
+        "argocd-prod-tree.png": tmp_path / "ui-00001000.png",
+    }
+
+
+def test_the_list_still_is_optional_because_the_run_may_fail_before_it(tmp_path):
+    (tmp_path / "ui-00000000.png").write_bytes(b"png")
+
+    stills = media.stills(tmp_path, last_frame="ui-00000000.png")
+
+    assert list(stills) == ["argocd-prod-tree.png"]

@@ -205,7 +205,8 @@ def test_the_ui_recording_hides_the_commit_authors_email():
     capture = script("ui_capture.py")
 
     assert "add_init_script" in capture
-    assert "<email hidden>" in capture
+    assert "email hidden" in capture
+    assert "<email hidden>" not in capture  # the UI already wraps emails in <>
 
 
 def test_the_story_turns_the_page_between_stages_only_when_it_is_being_recorded():
