@@ -247,6 +247,20 @@ def test_the_ui_is_read_anonymously_only_in_the_throwaway_cluster_so_no_password
                 assert "anonymous" not in file.read_text(encoding="utf-8"), file
 
 
+def test_the_recording_tools_install_with_a_timeout_and_without_downloading_a_browser():
+    install = [
+        step for step in steps("e2e-kind") if "requirements-media.txt" in step.get("run", "")
+    ]
+
+    assert len(install) == 1
+    # A mirror that stalls must fail the step in minutes, not hold the runner for the whole job.
+    assert install[0]["timeout-minutes"] <= 10
+    # The runner already has Chrome; downloading another browser and its system packages is
+    # the slowest and flakiest part of the job.
+    assert "playwright install" not in install[0]["run"]
+    assert 'channel="chrome"' in script("ui_capture.py")
+
+
 def test_the_evidence_is_uploaded_even_when_the_run_fails():
     uploads = [
         step
