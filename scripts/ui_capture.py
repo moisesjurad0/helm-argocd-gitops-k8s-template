@@ -1,0 +1,71 @@
+"""Photograph the Argo CD web UI while a run happens.
+
+Used by scripts/record_e2e.sh: it opens the UI in a headless Chromium, takes a screenshot every
+fraction of a second (identical frames are dropped, so a quiet screen costs nothing) and stops
+when the stop file appears. The UI is read anonymously and read-only, so no password exists to
+be shown.
+
+Two screens: the application list while Argo CD creates and syncs both environments, then the
+production application's resource tree once ``<signals>/healthy`` exists, where pods appear and
+disappear as drift is undone and a Git change is applied.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import sys
+import time
+from pathlib import Path
+
+from playwright.sync_api import Error, sync_playwright
+
+VIEWPORT = {"width": 1440, "height": 900}
+INTERVAL_SECONDS = 0.4
+
+
+def capture(url: str, out: Path, signals: Path, stop_file: Path) -> int:
+    out.mkdir(parents=True, exist_ok=True)
+    started = time.monotonic()
+    saved = 0
+    last_digest = ""
+    on_detail = False
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_context(viewport=VIEWPORT, ignore_https_errors=True).new_page()
+        while not stop_file.exists():
+            try:
+                if not on_detail and (signals / "healthy").exists():
+                    page.goto(f"{url}/applications/argocd/sample-api-prod?view=tree")
+                    on_detail = True
+                elif page.url in ("", "about:blank"):
+                    page.goto(f"{url}/applications")
+                png = page.screenshot()
+            except Error as error:  # The server may not be up yet, or a page is navigating.
+                print(f"retrying: {str(error).splitlines()[0]}", file=sys.stderr)
+                time.sleep(1)
+                continue
+            digest = hashlib.sha256(png).hexdigest()
+            if digest != last_digest:
+                millis = int((time.monotonic() - started) * 1000)
+                (out / f"ui-{millis:08d}.png").write_bytes(png)
+                saved += 1
+                last_digest = digest
+            time.sleep(INTERVAL_SECONDS)
+        browser.close()
+    print(f"saved {saved} frames")
+    return 0 if saved else 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--url", required=True, help="base URL of the Argo CD UI")
+    parser.add_argument("--out", type=Path, required=True, help="folder for ui-<ms>.png")
+    parser.add_argument("--signals", type=Path, required=True, help="folder the story touches")
+    parser.add_argument("--stop-file", type=Path, required=True, help="stop when it exists")
+    args = parser.parse_args(argv)
+    return capture(args.url, args.out, args.signals, args.stop_file)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

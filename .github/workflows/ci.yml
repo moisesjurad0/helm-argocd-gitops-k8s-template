@@ -2,7 +2,9 @@ name: CI
 
 # Two jobs:
 #   checks    - everything that needs no cluster (also runnable on a laptop).
-#   e2e-kind  - a throwaway Kubernetes cluster where Argo CD deploys this commit from Git.
+#   e2e-kind  - a throwaway Kubernetes cluster where Argo CD deploys this commit from Git. The
+#               run is recorded (terminal and Argo CD UI) and rendered into a GIF and a video,
+#               uploaded as the artifact "e2e-recording".
 
 on:
   push:
@@ -47,6 +49,9 @@ jobs:
         run: |
           ruff check .
           ruff format --check .
+
+      - name: Lint shell scripts
+        run: shellcheck scripts/*.sh
 
       - name: Tests (sample API, chart rendering, GitOps and workflow policy)
         run: python -m pytest
@@ -119,79 +124,46 @@ jobs:
             --from-literal=password="$GITHUB_TOKEN"
           kubectl --namespace argocd label secret repo-under-test argocd.argoproj.io/secret-type=repository
 
-      - name: Apply the root Application, pointed at this commit
-        run: python scripts/render_root.py --repo-url "$REPO_URL" --revision "$REVISION" | kubectl apply --filename -
-
-      - name: Wait until every environment is Synced and Healthy
-        # The root Application being Healthy proves nothing about its children,
-        # so each child Application is read on its own.
+      - name: Open the Argo CD UI to anonymous read-only visitors (this throwaway cluster only)
+        # The UI is photographed during the run; with no login there is no password to show.
         run: |
-          wait_for_application() {
-            local app="$1" sync="" health=""
-            local deadline=$((SECONDS + 600))
-            while (( SECONDS < deadline )); do
-              sync="$(kubectl --namespace argocd get application "$app" --output jsonpath='{.status.sync.status}' 2>/dev/null || true)"
-              health="$(kubectl --namespace argocd get application "$app" --output jsonpath='{.status.health.status}' 2>/dev/null || true)"
-              echo "$app: sync=${sync:-none} health=${health:-none}"
-              if [[ "$sync" == "Synced" && "$health" == "Healthy" ]]; then
-                return 0
-              fi
-              sleep 10
-            done
-            echo "::error::$app did not become Synced and Healthy in time"
-            return 1
-          }
-          for environment in dev prod; do
-            wait_for_application "sample-api-$environment"
-          done
+          kubectl --namespace argocd patch configmap argocd-cm --type merge \
+            --patch '{"data":{"users.anonymous.enabled":"true"}}'
+          kubectl --namespace argocd patch configmap argocd-rbac-cm --type merge \
+            --patch '{"data":{"policy.default":"role:readonly"}}'
+          kubectl --namespace argocd rollout restart deployment/argocd-server
+          kubectl --namespace argocd rollout status deployment/argocd-server --timeout=180s
 
-      - name: Check that Argo CD deployed this commit, and call each environment
+      - name: Install the recording tools (pinned, SHA-256 verified)
         run: |
-          smoke() {
-            local environment="$1" port="$2" deployed="" body="" forward=""
-            deployed="$(kubectl --namespace argocd get application "sample-api-$environment" --output jsonpath='{.status.sync.revision}')"
-            echo "$environment: deployed revision $deployed"
-            [[ "$deployed" == "$REVISION" ]]
+          python scripts/tools.py install --lock media.lock.json --dir "$RUNNER_TEMP/tools"
+          python -m pip install -r requirements-media.txt
+          python -m playwright install --with-deps chromium
+          # ffmpeg comes from the distribution, signed by it; its version is the runner image's.
+          sudo apt-get install --yes --no-install-recommends ffmpeg
 
-            kubectl --namespace "sample-api-$environment" port-forward service/sample-api "$port:80" \
-              > "$RUNNER_TEMP/port-forward-$environment.log" 2>&1 &
-            forward=$!
-            for _ in $(seq 1 30); do
-              if curl --fail --silent "http://127.0.0.1:$port/readyz" > /dev/null; then
-                break
-              fi
-              sleep 2
-            done
-            curl --fail --silent --show-error "http://127.0.0.1:$port/readyz"
-            body="$(curl --fail --silent --show-error "http://127.0.0.1:$port/")"
-            kill "$forward"
-            echo "$environment: $body"
-            echo "$body" | python -c 'import json, sys; body = json.load(sys.stdin); assert body["environment"] == sys.argv[1], body' "$environment"
-          }
-          smoke dev 8081
-          smoke prod 8082
-
-      - name: Prove self-heal (delete a Service by hand, Argo CD restores it from Git)
+      - name: Deploy with Argo CD, check it, and record the run
+        # scripts/e2e.sh is the proof; scripts/record_e2e.sh films it. A failed story fails the step.
         run: |
-          kubectl --namespace sample-api-dev delete service sample-api
-          for _ in $(seq 1 36); do
-            if kubectl --namespace sample-api-dev get service sample-api > /dev/null 2>&1; then
-              echo "Service restored by Argo CD"
-              exit 0
-            fi
-            sleep 5
-          done
-          echo "::error::Argo CD did not restore the deleted Service"
-          exit 1
+          export PATH="$RUNNER_TEMP/tools:$PATH"
+          OUT_DIR="$RUNNER_TEMP/recording" bash scripts/record_e2e.sh
 
-      - name: Summary
+      - name: Render the GIF and the video from this run's recording
         run: |
-          {
-            echo "### Argo CD applications"
-            echo '```'
-            kubectl --namespace argocd get applications
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          export TOOLS_DIR="$RUNNER_TEMP/tools"
+          python scripts/media.py render \
+            --cast "$RUNNER_TEMP/recording/e2e.cast" \
+            --ui-frames "$RUNNER_TEMP/recording/ui" \
+            --out "$RUNNER_TEMP/recording/media"
+
+      - name: Upload the recording and the rendered media
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-recording
+          path: ${{ runner.temp }}/recording
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Diagnostics
         if: failure()

@@ -1,0 +1,2 @@
+# Only the CI job that records the demo installs this.
+playwright==1.66.1

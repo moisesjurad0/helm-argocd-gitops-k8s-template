@@ -2,6 +2,7 @@
 
     python scripts/tools.py install            # into .tools/ (ignored by git)
     python scripts/tools.py install --dir DIR  # anywhere else
+    python scripts/tools.py install --lock media.lock.json   # the recording tools (CI only)
 
 Versions, URLs and checksums live in ``tools.lock.json``. Nothing is installed system-wide:
 the checks look for tools in ``TOOLS_DIR``, then ``.tools/``, then ``PATH``.
@@ -26,6 +27,8 @@ from pathlib import Path, PurePosixPath
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LOCK_FILE = REPO_ROOT / "tools.lock.json"
+# Only the CI job that records the demo needs these; the default lock stays minimal.
+MEDIA_LOCK_FILE = REPO_ROOT / "media.lock.json"
 DEFAULT_DIR = REPO_ROOT / ".tools"
 
 _MACHINES = {"amd64": "amd64", "x86_64": "amd64", "arm64": "arm64", "aarch64": "arm64"}
@@ -85,7 +88,12 @@ def _binary_name(binary: str, key: str) -> str:
 
 
 def _read_member(archive: bytes, url: str, wanted: str) -> bytes | None:
-    """Return the bytes of the archive member whose file name is ``wanted``."""
+    """Return the bytes of the archive member whose file name is ``wanted``.
+
+    An asset that is neither a zip nor a tarball is the binary itself.
+    """
+    if not url.endswith((".zip", ".tar.gz", ".tgz")):
+        return archive
     if url.endswith(".zip"):
         with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
             for name in bundle.namelist():
@@ -149,10 +157,11 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     install_cmd = commands.add_parser("install", help="download and verify the pinned tools")
     install_cmd.add_argument("--dir", type=Path, default=DEFAULT_DIR, help="target folder")
+    install_cmd.add_argument("--lock", type=Path, default=LOCK_FILE, help="lock file to read")
     install_cmd.add_argument("tools", nargs="*", help="subset to install (default: all)")
     args = parser.parse_args(argv)
 
-    lock = load_lock()
+    lock = load_lock(args.lock)
     for tool in args.tools or sorted(lock):
         path = install(tool, lock, args.dir)
         print(f"{tool} {lock[tool]['version']} sha256 ok -> {path}")
