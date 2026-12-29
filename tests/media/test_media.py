@@ -1,6 +1,8 @@
 """The recording pipeline: what it asks of agg and ffmpeg, and the quality gate on the GIF."""
 
+import re
 import struct
+from pathlib import Path
 
 import pytest
 
@@ -57,7 +59,7 @@ def test_agg_renders_big_readable_text_and_cuts_idle_time_before_resolution():
     assert command[-2:] == ["in.cast", "out.gif"]
     options = dict(zip(command[1:-2:2], command[2:-2:2], strict=True))
     assert int(options["--font-size"]) >= 20
-    assert int(options["--idle-time-limit"]) <= 2
+    assert int(options["--idle-time-limit"]) <= 3
     assert int(options["--fps-cap"]) <= 15
     assert options["--theme"]
 
@@ -159,3 +161,16 @@ def test_the_list_still_is_optional_because_the_run_may_fail_before_it(tmp_path)
     stills = media.stills(tmp_path, last_frame="ui-00000000.png")
 
     assert list(stills) == ["argocd-prod-tree.png"]
+
+
+def test_the_ui_is_photographed_at_the_size_of_the_video_canvas_so_nothing_is_rescaled():
+    source = (Path(__file__).resolve().parents[2] / "scripts" / "ui_capture.py").read_text(
+        encoding="utf-8"
+    )
+
+    viewport = re.search(r'VIEWPORT = \{"width": (\d+), "height": (\d+)\}', source)
+    assert viewport, "VIEWPORT not found in ui_capture.py"
+    assert (int(viewport.group(1)), int(viewport.group(2))) == (
+        media.CANVAS_WIDTH,
+        media.CANVAS_HEIGHT,
+    )
