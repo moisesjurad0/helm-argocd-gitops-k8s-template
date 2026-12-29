@@ -195,6 +195,18 @@ def test_the_story_proves_a_change_in_git_reaches_the_cluster_without_touching_t
     assert "git commit" in story or "commit --quiet" in story
 
 
+def test_the_local_repository_is_followed_by_branch_not_pinned_to_a_commit():
+    # Pinned to a SHA, Argo CD would never see the commit that comes next.
+    assert '--repo-url "$local_url" --revision main' in script("e2e.sh")
+
+
+def test_the_ui_recording_hides_the_commit_authors_email():
+    capture = script("ui_capture.py")
+
+    assert "add_init_script" in capture
+    assert "<email hidden>" in capture
+
+
 def test_the_story_never_mentions_a_token():
     for name in ("e2e.sh", "record_e2e.sh"):
         assert "TOKEN" not in script(name).upper(), name
