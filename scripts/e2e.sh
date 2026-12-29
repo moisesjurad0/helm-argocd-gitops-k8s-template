@@ -166,10 +166,9 @@ clone init --quiet --initial-branch=main
 clone add --all
 clone commit --quiet --message "Copy of ${REVISION:0:7}"
 clone push --quiet "$WORK/server/gitops.git" main
-git -C "$WORK/server/gitops.git" update-server-info
-python -m http.server 8099 --bind 0.0.0.0 --directory "$WORK/server" > /dev/null 2>&1 &
+python scripts/git_http_server.py "$WORK/server" --port 8099 > /dev/null 2>&1 &
 SERVER_PID=$!
-wait_for "the Git server answering" curl --fail --silent "http://127.0.0.1:8099/gitops.git/info/refs"
+wait_for "the Git server answering" git ls-remote "http://127.0.0.1:8099/gitops.git"
 
 host="$(docker network inspect kind --format '{{range .IPAM.Config}}{{println .Gateway}}{{end}}' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)"
 local_url="http://$host:8099/gitops.git"
@@ -183,7 +182,6 @@ shown "sed -i 's/replicaCount: 2/replicaCount: 3/' environments/prod/values.yaml
 sed -i 's/^replicaCount: 2$/replicaCount: 3/' "$WORK/clone/environments/prod/values.yaml"
 clone commit --quiet --all --message "Scale prod to three replicas"
 clone push --quiet "$WORK/server/gitops.git" main
-git -C "$WORK/server/gitops.git" update-server-info
 new_revision="$(clone rev-parse HEAD)"
 clone --no-pager diff --unified=0 HEAD~1 -- environments/prod/values.yaml | tail -n +5
 
