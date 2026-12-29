@@ -1,6 +1,6 @@
 """Photograph the Argo CD web UI while a run happens.
 
-Used by scripts/record_e2e.sh: it opens the UI in a headless Chromium, takes a screenshot every
+Used by scripts/record_e2e.sh: it opens the UI in a headless Chrome, takes a screenshot every
 fraction of a second (identical frames are dropped, so a quiet screen costs nothing) and stops
 when the stop file appears. The UI is read anonymously and read-only, so no password exists to
 be shown.
@@ -53,7 +53,7 @@ def capture(url: str, out: Path, signals: Path, stop_file: Path) -> int:
     on_detail = False
     healthy_since = None
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        browser = playwright.chromium.launch(channel="chrome")
         context = browser.new_context(viewport=VIEWPORT, ignore_https_errors=True)
         context.add_init_script(HIDE_EMAILS)
         page = context.new_page()
