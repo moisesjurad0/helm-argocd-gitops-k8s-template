@@ -208,6 +208,22 @@ def test_the_ui_recording_hides_the_commit_authors_email():
     assert "<email hidden>" in capture
 
 
+def test_the_story_turns_the_page_between_stages_only_when_it_is_being_recorded():
+    story = script("e2e.sh")
+
+    assert "\\033[H\\033[2J" in story
+    assert '"$PACE" != "0"' in story
+
+
+def test_no_displayed_command_is_wider_than_the_recorded_terminal():
+    recorder = script("record_e2e.sh")
+    columns = int(re.search(r"--window-size (\d+)x\d+", recorder).group(1))
+
+    for line in script("e2e.sh").splitlines():
+        if line.startswith("shown "):
+            assert len(line.removeprefix("shown ").strip('"')) + 2 <= columns, line
+
+
 def test_the_story_never_mentions_a_token():
     for name in ("e2e.sh", "record_e2e.sh"):
         assert "TOKEN" not in script(name).upper(), name
@@ -259,6 +275,9 @@ def test_the_recording_tools_install_with_a_timeout_and_without_downloading_a_br
     # the slowest and flakiest part of the job.
     assert "playwright install" not in install[0]["run"]
     assert 'channel="chrome"' in script("ui_capture.py")
+    # ffmpeg comes from a pinned wheel: the distribution mirror stalled a run for ten minutes.
+    assert "apt-get" not in install[0]["run"]
+    assert "imageio-ffmpeg==" in (REPO_ROOT / "requirements-media.txt").read_text(encoding="utf-8")
 
 
 def test_the_evidence_is_uploaded_even_when_the_run_fails():

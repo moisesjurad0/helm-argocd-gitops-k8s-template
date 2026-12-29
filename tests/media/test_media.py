@@ -112,3 +112,27 @@ def test_every_video_segment_is_the_same_even_sized_h264_canvas():
     # Same encoder settings, so the segments can be joined without re-encoding.
     assert terminal[terminal.index("-c:v") : -1] == ui[ui.index("-c:v") : -1]
     assert media.CANVAS_WIDTH % 2 == 0 and media.CANVAS_HEIGHT % 2 == 0
+
+
+# --- finding ffmpeg ------------------------------------------------------------------------
+
+
+def test_an_ffmpeg_on_the_path_wins(monkeypatch):
+    monkeypatch.setattr(media.shutil, "which", lambda name: "/usr/bin/ffmpeg")
+
+    assert media.find_ffmpeg() == "/usr/bin/ffmpeg"
+
+
+def test_without_one_on_the_path_the_pinned_wheel_provides_it(monkeypatch):
+    monkeypatch.setattr(media.shutil, "which", lambda name: None)
+    monkeypatch.setattr(media, "_wheel_ffmpeg", lambda: "/site-packages/ffmpeg-static")
+
+    assert media.find_ffmpeg() == "/site-packages/ffmpeg-static"
+
+
+def test_no_ffmpeg_anywhere_is_an_explained_error(monkeypatch):
+    monkeypatch.setattr(media.shutil, "which", lambda name: None)
+    monkeypatch.setattr(media, "_wheel_ffmpeg", lambda: None)
+
+    with pytest.raises(media.BadMedia, match="imageio-ffmpeg"):
+        media.find_ffmpeg()
