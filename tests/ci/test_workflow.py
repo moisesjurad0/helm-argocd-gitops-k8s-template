@@ -189,8 +189,9 @@ def test_the_story_proves_a_change_in_git_reaches_the_cluster_without_touching_t
     story = script("e2e.sh")
 
     # A Git repository the cluster can reach, a commit on it, and nothing applied by hand after.
-    assert "update-server-info" in story
-    assert "http.server" in story
+    # Smart HTTP: Argo CD cannot list refs on a plain file server.
+    assert "scripts/git_http_server.py" in story
+    assert "http.server" not in story
     assert "replicaCount" in story
     assert "git commit" in story or "commit --quiet" in story
 
