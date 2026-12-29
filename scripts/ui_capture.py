@@ -20,7 +20,7 @@ from pathlib import Path
 
 from playwright.sync_api import Error, sync_playwright
 
-VIEWPORT = {"width": 1600, "height": 900}
+VIEWPORT = {"width": 1920, "height": 1080}
 INTERVAL_SECONDS = 0.4
 # Let the list show both environments Healthy before switching to the resource tree.
 SETTLE_SECONDS = 4
@@ -68,8 +68,6 @@ def capture(url: str, out: Path, signals: Path, stop_file: Path) -> int:
                 ):
                     (out / "apps-healthy.png").write_bytes(page.screenshot())
                     page.goto(f"{url}/applications/argocd/sample-api-prod?view=tree")
-                    # Fold the side menu so the whole tree, pods included, fits the screen.
-                    page.mouse.click(190, 40)
                     on_detail = True
                 elif page.url in ("", "about:blank"):
                     page.goto(f"{url}/applications")

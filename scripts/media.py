@@ -29,8 +29,8 @@ import tools
 GIF_MIN_WIDTH = 1200
 GIF_MAX_BYTES = 10 * 1000 * 1000
 # One canvas for every segment of the video, so the pieces join without re-encoding.
-CANVAS_WIDTH = 1600
-CANVAS_HEIGHT = 900
+CANVAS_WIDTH = 1920
+CANVAS_HEIGHT = 1080
 VIDEO_FPS = 10
 
 GIF_NAME = "gitops-e2e.gif"
@@ -64,7 +64,7 @@ def agg_command(agg: str, cast: str, gif: str) -> list[str]:
         "--font-size": "20",
         "--line-height": "1.35",
         "--theme": "github-dark",
-        "--idle-time-limit": "2",
+        "--idle-time-limit": "3",
         "--fps-cap": "10",
         "--last-frame-duration": "5",
     }
