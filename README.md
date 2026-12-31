@@ -230,6 +230,9 @@ something the script asserts; the recording above is the same run.
 | A change in Git reaches the cluster | a replica count committed to a Git server, Argo CD asked to look, `prod` ends with 3 ready replicas | passed |
 | The recording is sharp and small | the render refuses a GIF under 1200 px or of 10 MB or more | 1276x864, 0.49 MB |
 
+Since the repository is public, [run 52999608834](https://github.com/moisesjurad0/helm-argocd-gitops-k8s-template/actions/runs/52999608834)
+(commit `6afd705`) passed with the credential step skipped, so Argo CD read the repository anonymously.
+
 ### On the author's machine (Windows, pinned tools, Python 3.14)
 
 | Check | Command | Result |
@@ -252,9 +255,6 @@ file server cannot be used as a Git remote for Argo CD, and distribution package
 
 **Not verified:**
 
-- The workflow's path for a **public** repository. The credential step runs only while the
-  repository is private; once it is public Argo CD reads it anonymously, which is the ordinary
-  case but has not been run here.
 - The change in Git is committed to a **local Git server** in the job, not to GitHub, and Argo
   CD is told to look at once (the trigger a webhook would pull) instead of waiting for its poll.
   The moment Argo CD is pointed at that server, the cluster no longer follows GitHub.
