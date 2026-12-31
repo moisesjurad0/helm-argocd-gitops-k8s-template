@@ -1,5 +1,7 @@
 # DESIGN - build the GitOps template locally, unpublished
 
+> Historical record of the build. The repository was published afterwards, on 2026-12-31.
+
 - Status: **DESIGN**, written before any file of the template existed. Nothing outside this
   repository folder is changed by this plan.
 - Measured on: 2026-12-28 (read-only queries against public release pages, registries and the

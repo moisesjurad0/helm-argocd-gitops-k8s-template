@@ -1,5 +1,7 @@
 # EXECUTION-LOG - build the GitOps template locally, unpublished
 
+> Historical record of the build. The repository was published afterwards, on 2026-12-31.
+
 - Runbook: `RUNBOOK.md`. Design: `DESIGN.md`.
 - Date: 2026-12-28, one session.
 - Human decisions governing this run: go to build given; go to publish **not** given (gate G1).

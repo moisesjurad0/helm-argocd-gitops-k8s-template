@@ -222,7 +222,7 @@ something the script asserts; the recording above is the same run.
 |---|---|---|
 | `app/Dockerfile` builds, and kind runs the image | `docker build`, `kind load`, pods Running | passed |
 | Argo CD installs from the pinned release | rollout of its controller, repo server and Redis | passed |
-| Argo CD can read this repository while it is private | a read-only credential made from the job's own token and given to the cluster only | passed |
+| Argo CD can read this repository (it was private at that run) | a read-only credential made from the job's own token and given to the cluster only | passed |
 | `dev` and `prod` are Synced and Healthy on the commit under test | each Application read on its own, with its revision | passed |
 | The Pod Security `restricted` namespaces accept the pods | the pods reach Running | passed |
 | Each environment answers as itself | `GET /readyz`, then `GET /` must say `dev` or `prod` | passed |

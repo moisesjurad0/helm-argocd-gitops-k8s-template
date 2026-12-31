@@ -1,5 +1,7 @@
 # RUNBOOK - build the GitOps template locally, unpublished
 
+> Historical record of the build. The repository was published afterwards, on 2026-12-31.
+
 - Source design: `DESIGN.md` (go to build given on 2026-12-28).
 - Who executes: one agent. Who approves the gates: the repository owner.
 - Log: `EXECUTION-LOG.md` (one report per phase).
